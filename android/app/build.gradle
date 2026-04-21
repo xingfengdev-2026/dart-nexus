@@ -1,0 +1,89 @@
+plugins {
+    id "com.android.application"
+    id "org.jetbrains.kotlin.android"
+    id "dev.flutter.flutter-gradle-plugin"
+}
+
+// Load signing config from key.properties
+def keyPropertiesFile = rootProject.file("key.properties")
+def keyProperties = new Properties()
+if (keyPropertiesFile.exists()) {
+    keyPropertiesFile.withReader("UTF-8") { reader -> keyProperties.load(reader) }
+}
+def hasReleaseSigning = keyPropertiesFile.exists() &&
+        keyProperties["storeFile"] &&
+        keyProperties["storePassword"] &&
+        keyProperties["keyAlias"] &&
+        keyProperties["keyPassword"]
+
+android {
+    namespace "com.nexus.route"
+    compileSdk flutter.compileSdkVersion
+    ndkVersion flutter.ndkVersion
+
+    defaultConfig {
+        applicationId "com.nexus.route"
+        minSdk flutter.minSdkVersion
+        targetSdk flutter.targetSdkVersion
+        versionCode 8
+        versionName "1.0.7"
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    signingConfigs {
+        release {
+            if (hasReleaseSigning) {
+                storeFile     file(keyProperties["storeFile"])
+                storePassword keyProperties["storePassword"]
+                keyAlias      keyProperties["keyAlias"]
+                keyPassword   keyProperties["keyPassword"]
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
+        release {
+            // Keep release build reproducible for contributors:
+            // use release keystore if provided, otherwise fallback to debug key.
+            signingConfig hasReleaseSigning ? signingConfigs.release : signingConfigs.debug
+            minifyEnabled false
+            shrinkResources false
+        }
+    }
+
+    // Include the gomobile .aar from libs/
+    repositories {
+        flatDir { dirs "libs" }
+    }
+}
+
+android.applicationVariants.all { variant ->
+    variant.outputs.all { output ->
+        def abi = output.getFilter("ABI")
+        def abiPart = abi ?: "universal"
+        def version = variant.versionName ?: "0.0.0"
+        def buildType = variant.buildType.name
+        outputFileName = "nexus-route-v${version}-${abiPart}-${buildType}.apk"
+    }
+}
+
+flutter {
+    source "../.."
+}
+
+dependencies {
+    implementation "androidx.core:core-ktx:1.12.0"
+    // gomobile-generated proxy library (place mobile.aar in android/app/libs/)
+    implementation(name: "mobile", ext: "aar")
+}

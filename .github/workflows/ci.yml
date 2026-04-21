@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout app
+        uses: actions/checkout@v4
+        with:
+          path: dart-nexus
+
+      - name: Checkout proxy core
+        uses: actions/checkout@v4
+        with:
+          repository: xingfengdev-2026/go-proxy
+          path: go-proxy
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: dart-nexus/go/go.mod
+          cache-dependency-path: dart-nexus/go/go.sum
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.41.0"
+          channel: stable
+          cache: true
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "ndk;27.0.12077973"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
+
+      - name: Install gomobile
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20260217195705-b56b3793a9c4
+          gomobile init
+
+      - name: Flutter dependencies
+        working-directory: dart-nexus
+        run: flutter pub get
+
+      - name: Analyze
+        working-directory: dart-nexus
+        run: flutter analyze
+
+      - name: Test
+        working-directory: dart-nexus
+        run: flutter test
+
+      - name: Build gomobile AAR
+        working-directory: dart-nexus
+        run: bash ./build_gomobile.sh
+
+      - name: Build release APK
+        working-directory: dart-nexus
+        run: flutter build apk --release
